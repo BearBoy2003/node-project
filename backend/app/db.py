@@ -40,5 +40,10 @@ async def get_db_session() -> AsyncIterator[AsyncSession]:
 
 
 async def init_db() -> None:
+    from backend.app.models.habit import Habit
+    from backend.app.models.habit_log import HabitLog
+    from backend.app.models.user import User
+
+    _ = (User, Habit, HabitLog)
     async with engine.begin() as connection:
-        await connection.run_sync(lambda _: None)
+        await connection.run_sync(Base.metadata.create_all)
