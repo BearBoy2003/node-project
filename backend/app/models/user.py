@@ -7,7 +7,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.db import Base
 
 if TYPE_CHECKING:
+    from backend.app.models.daily_checkin import DailyCheckin
     from backend.app.models.habit import Habit
+    from backend.app.models.user_profile import UserProfile
 
 
 class User(Base):
@@ -23,6 +25,15 @@ class User(Base):
     habits: Mapped[list["Habit"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
+    )
+    daily_checkins: Mapped[list["DailyCheckin"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    profile: Mapped["UserProfile | None"] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
