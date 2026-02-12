@@ -1,0 +1,30 @@
+import asyncio
+import logging
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
+
+from bot.app.config import get_settings
+from bot.app.handlers.common import router as common_router
+
+
+async def main() -> None:
+    settings = get_settings()
+    if not settings.bot_token:
+        raise RuntimeError("BOT_TOKEN is not set")
+
+    logging.basicConfig(level=logging.INFO)
+
+    bot = Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher.include_router(common_router)
+    await dispatcher.start_polling(bot, polling_timeout=settings.polling_timeout)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
