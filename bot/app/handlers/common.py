@@ -1,18 +1,132 @@
-from aiogram import Router
-from aiogram.filters import CommandStart
-from aiogram.types import Message
+from aiogram import F, Router
+from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
 
-from bot.app.keyboards.start_menu import build_start_menu_keyboard
+from bot.app.keyboards.onboarding import build_habit_selection_keyboard
+from bot.app.keyboards.start_menu import STARTMENU_SETUP_TEXT, build_start_menu_keyboard
+from bot.app.services.backend_client import get_user_habits, replace_user_habits, upsert_telegram_user
+from bot.app.states.onboarding import OnboardingState
 from shared.constants import APP_NAME
 
 router = Router()
 
 
-@router.message(CommandStart())
-async def cmd_start(message: Message) -> None:
+def onboarding_prompt(items: list[str]) -> str:
+    items_count = len(items)
+    habits_block = "\n".join(f"• {title}" for title in items) if items else "• Пока список пуст"
+    return (
+        "Собери список привычек, которые хочешь отслеживать.\n"
+        "Сейчас можно добавить до 10 привычек.\n\n"
+        f"В списке: <b>{items_count}</b>/10\n"
+        f"{habits_block}"
+    )
+
+
+async def send_start_menu(message: Message) -> None:
     await message.answer(
         f"Добро пожаловать в {APP_NAME}! 🌿\n\n"
         "Я помогу отслеживать привычки и самочувствие в Telegram.\n\n"
         "Выбери действие в меню ниже.",
         reply_markup=build_start_menu_keyboard(),
     )
+
+
+async def start_onboarding_flow(message: Message, state: FSMContext) -> None:
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    registration_ok = await upsert_telegram_user(message.from_user)
+    if not registration_ok:
+        await message.answer(
+            "Сейчас не получается связаться с сервером. Попробуй еще раз через минуту. ⚠️"
+        )
+        return
+
+    existing_habits = await get_user_habits(message.from_user.id)
+    await state.set_state(OnboardingState.choosing_habits)
+    await state.update_data(onboarding_habits=existing_habits)
+    await message.answer(
+        onboarding_prompt(existing_habits),
+        reply_markup=build_habit_selection_keyboard(),
+    )
+
+
+@router.message(CommandStart())
+async def cmd_start(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await send_start_menu(message)
+
+
+@router.message(Command("setup"))
+async def cmd_setup(message: Message, state: FSMContext) -> None:
+    await start_onboarding_flow(message, state)
+
+
+@router.message(F.text == STARTMENU_SETUP_TEXT)
+async def start_menu_setup_button(message: Message, state: FSMContext) -> None:
+    await start_onboarding_flow(message, state)
+
+
+@router.callback_query(OnboardingState.choosing_habits, F.data == "habit:add_custom")
+async def add_custom_habit(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(OnboardingState.entering_custom_habit)
+    await callback.answer()
+    if callback.message is not None:
+        await callback.message.answer("Напиши новую привычку одним сообщением.")
+
+
+@router.message(OnboardingState.entering_custom_habit, F.text)
+async def onboarding_custom_habit_text(message: Message, state: FSMContext) -> None:
+    title = " ".join((message.text or "").split()).strip()
+    if not title:
+        await message.answer("Привычка не должна быть пустой. Попробуй еще раз.")
+        return
+
+    data = await state.get_data()
+    items = list(data.get("onboarding_habits", []))
+    if title.casefold() in {item.casefold() for item in items}:
+        await message.answer("Такая привычка уже есть в списке.")
+        return
+    if len(items) >= 10:
+        await message.answer("Сейчас в списке уже 10 привычек.")
+        return
+
+    items.append(title)
+    await state.set_state(OnboardingState.choosing_habits)
+    await state.update_data(onboarding_habits=items)
+    await message.answer(
+        onboarding_prompt(items),
+        reply_markup=build_habit_selection_keyboard(),
+    )
+
+
+@router.callback_query(OnboardingState.choosing_habits, F.data == "habit:save")
+async def save_habits(callback: CallbackQuery, state: FSMContext) -> None:
+    if callback.from_user is None:
+        await callback.answer("Не удалось определить пользователя.", show_alert=True)
+        return
+
+    data = await state.get_data()
+    items = list(data.get("onboarding_habits", []))
+    if not items:
+        await callback.answer("Добавь хотя бы одну привычку.", show_alert=True)
+        return
+
+    saved = await replace_user_habits(callback.from_user.id, items)
+    if not saved:
+        await callback.answer("Не удалось сохранить привычки.", show_alert=True)
+        return
+
+    await state.clear()
+    if callback.message is not None:
+        await callback.message.edit_text(
+            "Готово, привычки сохранены.\n\n"
+            + "\n".join(f"• {title}" for title in items)
+        )
+        await callback.message.answer(
+            "Теперь можно вернуться в меню.",
+            reply_markup=build_start_menu_keyboard(),
+        )
+    await callback.answer("Сохранено.")

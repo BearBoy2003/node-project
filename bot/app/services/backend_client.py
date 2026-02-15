@@ -1,0 +1,64 @@
+import logging
+
+import httpx
+from aiogram.types import User as TelegramUser
+
+from bot.app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+
+async def _request(method: str, path: str, **kwargs) -> httpx.Response:
+    settings = get_settings()
+    async with httpx.AsyncClient(
+        base_url=settings.backend_base_url,
+        timeout=settings.backend_request_timeout,
+    ) as client:
+        response = await client.request(method, path, **kwargs)
+        response.raise_for_status()
+        return response
+
+
+async def upsert_telegram_user(user: TelegramUser) -> bool:
+    payload = {
+        "telegram_id": user.id,
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "language_code": user.language_code,
+        "timezone": "Europe/Moscow",
+    }
+
+    try:
+        await _request("POST", "/api/v1/users/upsert", json=payload)
+    except httpx.HTTPError as error:
+        logger.warning("Could not upsert telegram user %s: %s", user.id, error)
+        return False
+
+    return True
+
+
+async def get_user_habits(telegram_id: int) -> list[str]:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/habits")
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return []
+        logger.warning("Could not fetch habits for user %s: %s", telegram_id, error)
+        return []
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch habits for user %s: %s", telegram_id, error)
+        return []
+
+    data = response.json()
+    return [item["title"] for item in data.get("items", [])]
+
+
+async def replace_user_habits(telegram_id: int, habits: list[str]) -> bool:
+    try:
+        await _request("PUT", f"/api/v1/users/{telegram_id}/habits", json={"habits": habits})
+    except httpx.HTTPError as error:
+        logger.warning("Could not save habits for user %s: %s", telegram_id, error)
+        return False
+
+    return True
