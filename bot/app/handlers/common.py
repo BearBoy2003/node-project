@@ -4,7 +4,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.app.keyboards.onboarding import build_habit_selection_keyboard
-from bot.app.keyboards.start_menu import STARTMENU_SETUP_TEXT, build_start_menu_keyboard
+from bot.app.keyboards.start_menu import STARTMENU_HABITS_TEXT, STARTMENU_SETUP_TEXT, build_start_menu_keyboard
+from bot.app.handlers.habits import start_today_habits_flow
 from bot.app.services.backend_client import get_user_habits, replace_user_habits, upsert_telegram_user
 from bot.app.states.onboarding import OnboardingState
 from shared.constants import APP_NAME
@@ -67,6 +68,15 @@ async def cmd_setup(message: Message, state: FSMContext) -> None:
 @router.message(F.text == STARTMENU_SETUP_TEXT)
 async def start_menu_setup_button(message: Message, state: FSMContext) -> None:
     await start_onboarding_flow(message, state)
+
+
+@router.message(F.text == STARTMENU_HABITS_TEXT)
+async def start_menu_habits_button(message: Message, state: FSMContext) -> None:
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    await start_today_habits_flow(message, state, message.from_user)
 
 
 @router.callback_query(OnboardingState.choosing_habits, F.data == "habit:add_custom")

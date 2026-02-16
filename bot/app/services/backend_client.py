@@ -62,3 +62,27 @@ async def replace_user_habits(telegram_id: int, habits: list[str]) -> bool:
         return False
 
     return True
+
+
+async def get_today_habits(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/habits/today")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch today's habits for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
+async def update_today_habits(telegram_id: int, completed_habit_ids: list[int]) -> dict | None:
+    try:
+        response = await _request(
+            "PUT",
+            f"/api/v1/users/{telegram_id}/habits/today",
+            json={"completed_habit_ids": completed_habit_ids},
+        )
+    except httpx.HTTPError as error:
+        logger.warning("Could not update today's habits for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()

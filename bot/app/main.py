@@ -8,6 +8,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot.app.config import get_settings
 from bot.app.handlers.common import router as common_router
+from bot.app.handlers.habits import router as habits_router
 
 
 async def main() -> None:
@@ -23,6 +24,7 @@ async def main() -> None:
     )
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher.include_router(common_router)
+    dispatcher.include_router(habits_router)
     await dispatcher.start_polling(bot, polling_timeout=settings.polling_timeout)
 
 
