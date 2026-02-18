@@ -86,3 +86,39 @@ async def update_today_habits(telegram_id: int, completed_habit_ids: list[int]) 
         return None
 
     return response.json()
+
+
+async def get_today_checkin(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/checkin/today")
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return None
+        logger.warning("Could not fetch today's check-in for user %s: %s", telegram_id, error)
+        return None
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch today's check-in for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
+async def upsert_today_checkin(
+    telegram_id: int,
+    mood_score: int,
+    energy_score: int,
+    note: str | None,
+) -> dict | None:
+    payload = {
+        "mood_score": mood_score,
+        "energy_score": energy_score,
+        "note": note,
+    }
+
+    try:
+        response = await _request("PUT", f"/api/v1/users/{telegram_id}/checkin/today", json=payload)
+    except httpx.HTTPError as error:
+        logger.warning("Could not save today's check-in for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
