@@ -7,6 +7,7 @@ from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 
 from bot.app.config import get_settings
+from bot.app.handlers.assistant import router as assistant_router
 from bot.app.handlers.checkin import router as checkin_router
 from bot.app.handlers.common import router as common_router
 from bot.app.handlers.habits import router as habits_router
@@ -27,6 +28,7 @@ async def main() -> None:
     dispatcher.include_router(common_router)
     dispatcher.include_router(checkin_router)
     dispatcher.include_router(habits_router)
+    dispatcher.include_router(assistant_router)
     await dispatcher.start_polling(bot, polling_timeout=settings.polling_timeout)
 
 

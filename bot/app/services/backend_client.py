@@ -122,3 +122,25 @@ async def upsert_today_checkin(
         return None
 
     return response.json()
+
+
+async def send_assistant_message(
+    telegram_id: int,
+    *,
+    text: str,
+    content_type: str = "text",
+) -> dict | None:
+    try:
+        response = await _request(
+            "POST",
+            f"/api/v1/users/{telegram_id}/assistant/messages",
+            json={
+                "text": text,
+                "content_type": content_type,
+            },
+        )
+    except httpx.HTTPError as error:
+        logger.warning("Could not process assistant message for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
