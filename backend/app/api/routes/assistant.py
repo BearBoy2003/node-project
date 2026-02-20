@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.api.common import get_user_by_telegram_id
 from backend.app.db import get_db_session
 from backend.app.schemas.assistant import AssistantMessageRequest, AssistantMessageResponse
-from backend.app.services.assistant import build_assistant_response
+from backend.app.services.assistant import build_assistant_response, save_assistant_exchange
 
 router = APIRouter(tags=["assistant"])
 
@@ -22,4 +22,11 @@ async def post_assistant_message(
         user,
         text=normalized_text,
     )
+    await save_assistant_exchange(
+        session,
+        user_id=user.id,
+        user_text=normalized_text,
+        assistant_text=reply_text,
+    )
+    await session.commit()
     return AssistantMessageResponse(reply_text=reply_text, source=source)

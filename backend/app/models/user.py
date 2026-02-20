@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.db import Base
 
 if TYPE_CHECKING:
+    from backend.app.models.assistant_message import AssistantMessage
     from backend.app.models.daily_checkin import DailyCheckin
     from backend.app.models.habit import Habit
     from backend.app.models.user_profile import UserProfile
@@ -29,6 +30,11 @@ class User(Base):
     daily_checkins: Mapped[list["DailyCheckin"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
+    )
+    assistant_messages: Mapped[list["AssistantMessage"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="AssistantMessage.created_at",
     )
     profile: Mapped["UserProfile | None"] = relationship(
         back_populates="user",

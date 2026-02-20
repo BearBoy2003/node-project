@@ -4,10 +4,22 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.common import current_user_date, current_user_week_range
+from backend.app.models.assistant_message import AssistantMessage
 from backend.app.models.daily_checkin import DailyCheckin
 from backend.app.models.habit import Habit
 from backend.app.models.user import User
 from backend.app.services.groq import generate_text
+
+
+def _history_to_prompt(messages: Sequence[AssistantMessage]) -> str:
+    if not messages:
+        return "История пока пустая."
+
+    lines = []
+    for message in messages:
+        role = "Пользователь" if message.role == "user" else "MindTrack"
+        lines.append(f"{role}: {message.content}")
+    return "\n".join(lines)
 
 
 def _build_habit_context(habits: Sequence[Habit]) -> str:
@@ -36,6 +48,7 @@ def _build_week_context(week_checkins: Sequence[DailyCheckin]) -> str:
 def _build_chat_prompt(
     *,
     message_text: str,
+    history: Sequence[AssistantMessage],
     habits: Sequence[Habit],
     today_checkin: DailyCheckin | None,
     week_checkins: Sequence[DailyCheckin],
@@ -45,6 +58,7 @@ def _build_chat_prompt(
         "Пиши строго по-русски и используй мужской род, если говоришь о себе.\n"
         "Отвечай тепло, кратко и по делу, без списков и без канцелярита.\n"
         "Обычно это 3-4 предложения.\n\n"
+        f"Недавний диалог:\n{_history_to_prompt(history)}\n\n"
         f"Активные привычки пользователя: {_build_habit_context(habits)}\n"
         f"{_build_today_checkin_context(today_checkin)}\n"
         f"{_build_week_context(week_checkins)}\n\n"
@@ -69,7 +83,15 @@ def _fallback_chat_reply() -> str:
 async def load_user_context(
     session: AsyncSession,
     user: User,
-) -> tuple[list[Habit], DailyCheckin | None, list[DailyCheckin]]:
+) -> tuple[list[AssistantMessage], list[Habit], DailyCheckin | None, list[DailyCheckin]]:
+    history_result = await session.execute(
+        select(AssistantMessage)
+        .where(AssistantMessage.user_id == user.id)
+        .order_by(AssistantMessage.created_at.desc(), AssistantMessage.id.desc())
+        .limit(12)
+    )
+    history = list(reversed(history_result.scalars().all()))
+
     habits_result = await session.execute(
         select(Habit)
         .where(Habit.user_id == user.id, Habit.is_active.is_(True))
@@ -98,7 +120,33 @@ async def load_user_context(
     )
     week_checkins = week_checkins_result.scalars().all()
 
-    return habits, today_checkin, week_checkins
+    return history, habits, today_checkin, week_checkins
+
+
+async def save_assistant_exchange(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    user_text: str,
+    assistant_text: str,
+) -> None:
+    session.add(
+        AssistantMessage(
+            user_id=user_id,
+            role="user",
+            content=user_text,
+            content_type="text",
+        )
+    )
+    session.add(
+        AssistantMessage(
+            user_id=user_id,
+            role="assistant",
+            content=assistant_text,
+            content_type="text",
+        )
+    )
+    await session.flush()
 
 
 async def build_assistant_response(
@@ -107,12 +155,13 @@ async def build_assistant_response(
     *,
     text: str,
 ) -> tuple[str, str]:
-    habits, today_checkin, week_checkins = await load_user_context(session, user)
+    history, habits, today_checkin, week_checkins = await load_user_context(session, user)
     try:
         reply = _normalize_reply(
             await generate_text(
                 _build_chat_prompt(
                     message_text=text,
+                    history=history,
                     habits=habits,
                     today_checkin=today_checkin,
                     week_checkins=week_checkins,
