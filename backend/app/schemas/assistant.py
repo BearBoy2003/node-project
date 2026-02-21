@@ -14,3 +14,17 @@ class AssistantMessageRequest(BaseModel):
 class AssistantMessageResponse(BaseModel):
     reply_text: str
     source: Literal["llm", "fallback"]
+
+
+class AssistantProfileResponse(BaseModel):
+    preferred_name: str | None = None
+    age: int | None = None
+    city: str | None = None
+    occupation: str | None = None
+
+
+class AssistantProfileUpdateRequest(BaseModel):
+    preferred_name: str | None = Field(default=None, max_length=255)
+    age: int | None = Field(default=None, ge=1, le=120)
+    city: str | None = Field(default=None, max_length=255)
+    occupation: str | None = Field(default=None, max_length=255)
