@@ -11,6 +11,7 @@ from bot.app.handlers.assistant import router as assistant_router
 from bot.app.handlers.checkin import router as checkin_router
 from bot.app.handlers.common import router as common_router
 from bot.app.handlers.habits import router as habits_router
+from bot.app.handlers.summary import router as summary_router
 
 
 async def main() -> None:
@@ -28,6 +29,7 @@ async def main() -> None:
     dispatcher.include_router(common_router)
     dispatcher.include_router(checkin_router)
     dispatcher.include_router(habits_router)
+    dispatcher.include_router(summary_router)
     dispatcher.include_router(assistant_router)
     await dispatcher.start_polling(bot, polling_timeout=settings.polling_timeout)
 

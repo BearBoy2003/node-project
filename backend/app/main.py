@@ -7,6 +7,7 @@ from backend.app.api.routes.checkins import router as checkins_router
 from backend.app.api.routes.habit_logs import router as habit_logs_router
 from backend.app.api.routes.habits import router as habits_router
 from backend.app.api.routes.health import router as health_router
+from backend.app.api.routes.summary import router as summary_router
 from backend.app.api.routes.users import router as users_router
 from backend.app.db import init_db
 from shared.constants import APP_NAME
@@ -25,3 +26,4 @@ app.include_router(habits_router, prefix="/api/v1")
 app.include_router(habit_logs_router, prefix="/api/v1")
 app.include_router(checkins_router, prefix="/api/v1")
 app.include_router(assistant_router, prefix="/api/v1")
+app.include_router(summary_router, prefix="/api/v1")

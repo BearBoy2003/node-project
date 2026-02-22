@@ -16,3 +16,24 @@ class TodayHabitListResponse(BaseModel):
 
 class TodayHabitUpdateRequest(BaseModel):
     completed_habit_ids: list[int]
+
+
+class WeeklyHabitProgress(BaseModel):
+    id: int
+    title: str
+    completed_days: int
+    tracked_days: int
+
+
+class WeeklySummaryResponse(BaseModel):
+    week_start: date
+    week_end: date
+    checkin_count: int
+    average_mood: float | None
+    average_energy: float | None
+    active_habit_count: int
+    completed_habit_days: int
+    habit_completion_ratio: float
+    habits: list[WeeklyHabitProgress]
+    summary_text: str
+    summary_source: str

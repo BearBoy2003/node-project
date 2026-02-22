@@ -144,3 +144,13 @@ async def send_assistant_message(
         return None
 
     return response.json()
+
+
+async def get_weekly_summary(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/summary/week")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch weekly summary for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
