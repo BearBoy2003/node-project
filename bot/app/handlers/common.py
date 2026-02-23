@@ -8,6 +8,7 @@ from bot.app.keyboards.onboarding import build_habit_selection_keyboard
 from bot.app.keyboards.start_menu import (
     STARTMENU_CHECKIN_TEXT,
     STARTMENU_HABITS_TEXT,
+    STARTMENU_HELP_TEXT,
     STARTMENU_SUMMARY_TEXT,
     STARTMENU_SETUP_TEXT,
     build_start_menu_keyboard,
@@ -35,9 +36,21 @@ def onboarding_prompt(items: list[str]) -> str:
 async def send_start_menu(message: Message) -> None:
     await message.answer(
         f"Добро пожаловать в {APP_NAME}! 🌿\n\n"
-        "Я помогу отслеживать привычки и самочувствие в Telegram.\n\n"
+        "Я помогу отслеживать привычки, самочувствие и итоги недели.\n\n"
         "Выбери действие в меню ниже.",
         reply_markup=build_start_menu_keyboard(),
+    )
+
+
+async def send_help_message(message: Message) -> None:
+    await message.answer(
+        "Что здесь можно делать:\n\n"
+        "/start — открыть главное меню\n"
+        "/setup — собрать список привычек\n"
+        "/habits — отметить привычки за сегодня\n"
+        "/checkin — пройти check-in за сегодня\n"
+        "/summary — посмотреть короткие итоги недели\n"
+        "/help — открыть эту справку"
     )
 
 
@@ -73,6 +86,11 @@ async def cmd_setup(message: Message, state: FSMContext) -> None:
     await start_onboarding_flow(message, state)
 
 
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await send_help_message(message)
+
+
 @router.message(F.text == STARTMENU_SETUP_TEXT)
 async def start_menu_setup_button(message: Message, state: FSMContext) -> None:
     await start_onboarding_flow(message, state)
@@ -103,6 +121,11 @@ async def start_menu_summary_button(message: Message) -> None:
         return
 
     await send_weekly_summary(message, message.from_user)
+
+
+@router.message(F.text == STARTMENU_HELP_TEXT)
+async def start_menu_help_button(message: Message) -> None:
+    await send_help_message(message)
 
 
 @router.callback_query(OnboardingState.choosing_habits, F.data == "habit:add_custom")
