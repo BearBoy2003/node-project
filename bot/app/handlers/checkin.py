@@ -11,6 +11,7 @@ from bot.app.keyboards.checkin import (
 )
 from bot.app.keyboards.start_menu import build_start_menu_keyboard
 from bot.app.services.backend_client import (
+    generate_today_supportive_reply,
     get_today_checkin,
     get_user_habits,
     upsert_telegram_user,
@@ -170,7 +171,20 @@ async def save_checkin(
     if saved.get("note"):
         lines.append(f"• Заметка: {saved['note']}")
 
-    await target_message.answer("\n".join(lines), reply_markup=build_start_menu_keyboard())
+    await target_message.answer("\n".join(lines))
+
+    supportive_reply = await generate_today_supportive_reply(user.id)
+    if supportive_reply is not None:
+        await target_message.answer(
+            supportive_reply["reply_text"],
+            reply_markup=build_start_menu_keyboard(),
+        )
+        return
+
+    await target_message.answer(
+        "Теперь можно выбрать, что делать дальше.",
+        reply_markup=build_start_menu_keyboard(),
+    )
 
 
 @router.callback_query(CheckinState.entering_note, F.data == "checkin:note:skip")

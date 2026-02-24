@@ -154,3 +154,13 @@ async def get_weekly_summary(telegram_id: int) -> dict | None:
         return None
 
     return response.json()
+
+
+async def generate_today_supportive_reply(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("POST", f"/api/v1/users/{telegram_id}/checkin/today/reply")
+    except httpx.HTTPError as error:
+        logger.warning("Could not generate supportive reply for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
