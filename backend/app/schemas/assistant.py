@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-AssistantContentType = Literal["text"]
+AssistantContentType = Literal["text", "voice_transcript"]
 
 
 class AssistantMessageRequest(BaseModel):

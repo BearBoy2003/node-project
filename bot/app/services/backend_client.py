@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 import httpx
 from aiogram.types import User as TelegramUser
@@ -12,7 +13,7 @@ async def _request(method: str, path: str, **kwargs) -> httpx.Response:
     settings = get_settings()
     async with httpx.AsyncClient(
         base_url=settings.backend_base_url,
-        timeout=settings.backend_request_timeout,
+        timeout=kwargs.pop("timeout", settings.backend_request_timeout),
     ) as client:
         response = await client.request(method, path, **kwargs)
         response.raise_for_status()
@@ -161,6 +162,29 @@ async def generate_today_supportive_reply(telegram_id: int) -> dict | None:
         response = await _request("POST", f"/api/v1/users/{telegram_id}/checkin/today/reply")
     except httpx.HTTPError as error:
         logger.warning("Could not generate supportive reply for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
+async def transcribe_voice_note(
+    audio_bytes: bytes,
+    *,
+    filename: str,
+    content_type: str,
+) -> dict[str, Any] | None:
+    settings = get_settings()
+    try:
+        response = await _request(
+            "POST",
+            "/api/v1/transcriptions/voice-note",
+            timeout=settings.transcription_request_timeout,
+            files={
+                "file": (filename, audio_bytes, content_type),
+            },
+        )
+    except httpx.HTTPError as error:
+        logger.warning("Could not transcribe voice note: %s", error)
         return None
 
     return response.json()

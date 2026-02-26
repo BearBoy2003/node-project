@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     bot_token: str = ""
     backend_base_url: str = "http://localhost:8000"
     backend_request_timeout: int = 10
+    transcription_request_timeout: int = 35
     polling_timeout: int = 30
 
     model_config = SettingsConfigDict(
