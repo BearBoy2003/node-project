@@ -1,4 +1,6 @@
-from aiogram import F, Router
+from io import BytesIO
+
+from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -15,7 +17,13 @@ from bot.app.keyboards.start_menu import (
 )
 from bot.app.handlers.habits import start_today_habits_flow
 from bot.app.handlers.summary import send_weekly_summary
-from bot.app.services.backend_client import get_user_habits, replace_user_habits, upsert_telegram_user
+from bot.app.services.backend_client import (
+    get_user_habits,
+    replace_user_habits,
+    transcribe_voice_note,
+    upsert_telegram_user,
+)
+from bot.app.services.chat_action import show_typing
 from bot.app.states.onboarding import OnboardingState
 from shared.constants import APP_NAME
 
@@ -30,6 +38,35 @@ def onboarding_prompt(items: list[str]) -> str:
         "Сейчас можно добавить до 10 привычек.\n\n"
         f"В списке: <b>{items_count}</b>/10\n"
         f"{habits_block}"
+    )
+
+
+async def _save_onboarding_habit_title(
+    message: Message,
+    state: FSMContext,
+    *,
+    raw_title: str,
+) -> None:
+    title = " ".join(raw_title.split()).strip()
+    if not title:
+        await message.answer("Привычка не должна быть пустой. Попробуй еще раз.")
+        return
+
+    data = await state.get_data()
+    items = list(data.get("onboarding_habits", []))
+    if title.casefold() in {item.casefold() for item in items}:
+        await message.answer("Такая привычка уже есть в списке.")
+        return
+    if len(items) >= 10:
+        await message.answer("Сейчас в списке уже 10 привычек.")
+        return
+
+    items.append(title)
+    await state.set_state(OnboardingState.choosing_habits)
+    await state.update_data(onboarding_habits=items)
+    await message.answer(
+        onboarding_prompt(items),
+        reply_markup=build_habit_selection_keyboard(),
     )
 
 
@@ -138,27 +175,39 @@ async def add_custom_habit(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(OnboardingState.entering_custom_habit, F.text)
 async def onboarding_custom_habit_text(message: Message, state: FSMContext) -> None:
-    title = " ".join((message.text or "").split()).strip()
-    if not title:
-        await message.answer("Привычка не должна быть пустой. Попробуй еще раз.")
+    await _save_onboarding_habit_title(message, state, raw_title=message.text or "")
+
+
+@router.message(OnboardingState.entering_custom_habit, F.voice)
+async def onboarding_custom_habit_voice(message: Message, state: FSMContext, bot: Bot) -> None:
+    if message.from_user is None or message.voice is None:
+        await message.answer("Не удалось определить пользователя.")
         return
 
-    data = await state.get_data()
-    items = list(data.get("onboarding_habits", []))
-    if title.casefold() in {item.casefold() for item in items}:
-        await message.answer("Такая привычка уже есть в списке.")
-        return
-    if len(items) >= 10:
-        await message.answer("Сейчас в списке уже 10 привычек.")
+    file = await bot.get_file(message.voice.file_id)
+    if not file.file_path:
+        await message.answer("Не удалось скачать голосовое сообщение. Напиши привычку текстом.")
         return
 
-    items.append(title)
-    await state.set_state(OnboardingState.choosing_habits)
-    await state.update_data(onboarding_habits=items)
-    await message.answer(
-        onboarding_prompt(items),
-        reply_markup=build_habit_selection_keyboard(),
-    )
+    buffer = BytesIO()
+    await bot.download_file(file.file_path, destination=buffer)
+    async with show_typing(message):
+        transcript = await transcribe_voice_note(
+            buffer.getvalue(),
+            filename=f"habit-title-{message.voice.file_unique_id}.ogg",
+            content_type=message.voice.mime_type or "audio/ogg",
+        )
+    if transcript is None:
+        await message.answer("Не удалось распознать голосовое сообщение. Напиши привычку текстом.")
+        return
+
+    transcript_text = (transcript.get("transcript_text") or "").strip()
+    if not transcript_text:
+        await message.answer("Не удалось распознать название привычки. Напиши его текстом.")
+        return
+
+    await message.answer(f"Я услышал это так: <i>{transcript_text}</i>")
+    await _save_onboarding_habit_title(message, state, raw_title=transcript_text)
 
 
 @router.callback_query(OnboardingState.choosing_habits, F.data == "habit:save")

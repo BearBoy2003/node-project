@@ -1,4 +1,7 @@
-from aiogram import F, Router
+from html import escape
+from io import BytesIO
+
+from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, User as TelegramUser
@@ -14,9 +17,11 @@ from bot.app.services.backend_client import (
     generate_today_supportive_reply,
     get_today_checkin,
     get_user_habits,
+    transcribe_voice_note,
     upsert_telegram_user,
     upsert_today_checkin,
 )
+from bot.app.services.chat_action import show_typing
 from bot.app.states.checkin import CheckinState
 
 router = Router()
@@ -210,3 +215,35 @@ async def save_note(message: Message, state: FSMContext) -> None:
         return
 
     await save_checkin(message, state, message.from_user, note or None)
+
+
+@router.message(CheckinState.entering_note, F.voice)
+async def save_voice_note(message: Message, state: FSMContext, bot: Bot) -> None:
+    if message.from_user is None or message.voice is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    file = await bot.get_file(message.voice.file_id)
+    if not file.file_path:
+        await message.answer("Не удалось скачать голосовое сообщение. Введи заметку текстом или нажми «Пропустить заметку».")
+        return
+
+    buffer = BytesIO()
+    await bot.download_file(file.file_path, destination=buffer)
+    async with show_typing(message):
+        transcript = await transcribe_voice_note(
+            buffer.getvalue(),
+            filename=f"voice-note-{message.voice.file_unique_id}.ogg",
+            content_type=message.voice.mime_type or "audio/ogg",
+        )
+    if transcript is None:
+        await message.answer("Не удалось распознать это голосовое сообщение. Введи заметку вручную или нажми «Пропустить заметку».")
+        return
+
+    transcript_text = (transcript.get("transcript_text") or "").strip()
+    if not transcript_text:
+        await message.answer("Не удалось распознать речь в голосовом сообщении. Введи заметку вручную или нажми «Пропустить заметку».")
+        return
+
+    await message.answer(f"Голосовое сообщение распознано:\n<i>{escape(transcript_text)}</i>\n\nСохраняю check-in...")
+    await save_checkin(message, state, message.from_user, transcript_text)
