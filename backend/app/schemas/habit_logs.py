@@ -23,11 +23,13 @@ class WeeklyHabitProgress(BaseModel):
     title: str
     completed_days: int
     tracked_days: int
+    completion_ratio: float
 
 
 class WeeklySummaryResponse(BaseModel):
     week_start: date
     week_end: date
+    tracked_days: int
     checkin_count: int
     average_mood: float | None
     average_energy: float | None

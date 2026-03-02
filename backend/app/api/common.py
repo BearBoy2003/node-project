@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
@@ -26,3 +26,10 @@ def current_user_date(user: User) -> date:
     except ZoneInfoNotFoundError:
         zone = ZoneInfo("Europe/Moscow")
     return datetime.now(zone).date()
+
+
+def current_user_week_range(user: User) -> tuple[date, date]:
+    today = current_user_date(user)
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+    return week_start, week_end

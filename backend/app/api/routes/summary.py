@@ -71,6 +71,7 @@ async def get_weekly_summary(
             for log in habit.logs
             if week_start <= log.log_date <= week_end and log.done
         )
+        completion_ratio = round(completed_days / habit_tracked_days, 2) if habit_tracked_days > 0 else 0.0
         completed_habit_days += completed_days
         total_possible_habit_days += habit_tracked_days
         habit_items.append(
@@ -79,6 +80,7 @@ async def get_weekly_summary(
                 title=habit.title,
                 completed_days=completed_days,
                 tracked_days=habit_tracked_days,
+                completion_ratio=completion_ratio,
             )
         )
 
@@ -115,6 +117,7 @@ async def get_weekly_summary(
     return WeeklySummaryResponse(
         week_start=week_start,
         week_end=week_end,
+        tracked_days=tracked_days,
         checkin_count=len(checkins),
         average_mood=average_mood,
         average_energy=average_energy,
