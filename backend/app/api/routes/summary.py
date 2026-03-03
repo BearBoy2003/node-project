@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,6 +10,7 @@ from backend.app.db import get_db_session
 from backend.app.models.daily_checkin import DailyCheckin
 from backend.app.models.habit import Habit
 from backend.app.schemas.habit_logs import WeeklyHabitProgress, WeeklySummaryResponse
+from backend.app.services.weekly_chart import build_weekly_summary_chart
 from backend.app.services.weekly_summary import generate_weekly_summary
 
 router = APIRouter(tags=["summary"])
@@ -128,3 +129,55 @@ async def get_weekly_summary(
         summary_text=summary_text,
         summary_source=summary_source,
     )
+
+
+@router.get("/users/{telegram_id}/summary/week/chart")
+async def get_weekly_summary_chart(
+    telegram_id: int,
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    user = await get_user_by_telegram_id(telegram_id, session)
+    week_start, week_end = current_user_week_range(user)
+
+    checkin_result = await session.execute(
+        select(DailyCheckin).where(
+            DailyCheckin.user_id == user.id,
+            DailyCheckin.checkin_date >= week_start,
+            DailyCheckin.checkin_date <= week_end,
+        ).order_by(DailyCheckin.checkin_date)
+    )
+    checkins = checkin_result.scalars().all()
+
+    habit_result = await session.execute(
+        select(Habit)
+        .where(Habit.user_id == user.id, Habit.is_active.is_(True))
+        .options(selectinload(Habit.logs))
+        .order_by(Habit.title)
+    )
+    habits = habit_result.scalars().all()
+
+    habit_items: list[WeeklyHabitProgress] = []
+    for habit in habits:
+        completed_days = sum(
+            1
+            for log in habit.logs
+            if week_start <= log.log_date <= week_end and log.done
+        )
+        tracked_days = min((week_end - max(week_start, habit.created_at.date())).days + 1, 7)
+        tracked_days = max(tracked_days, 0)
+        completion_ratio = round(completed_days / tracked_days, 2) if tracked_days > 0 else 0.0
+        habit_items.append(
+            WeeklyHabitProgress(
+                id=habit.id,
+                title=habit.title,
+                completed_days=completed_days,
+                tracked_days=tracked_days,
+                completion_ratio=completion_ratio,
+            )
+        )
+
+    chart_bytes = build_weekly_summary_chart(checkins=checkins, habits=habit_items)
+    if not chart_bytes:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No weekly chart available.")
+
+    return Response(content=chart_bytes, media_type="image/png")

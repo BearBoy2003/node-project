@@ -157,6 +157,21 @@ async def get_weekly_summary(telegram_id: int) -> dict | None:
     return response.json()
 
 
+async def get_weekly_summary_chart(telegram_id: int) -> bytes | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/summary/week/chart")
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return None
+        logger.warning("Could not fetch weekly summary chart for user %s: %s", telegram_id, error)
+        return None
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch weekly summary chart for user %s: %s", telegram_id, error)
+        return None
+
+    return response.content
+
+
 async def generate_today_supportive_reply(telegram_id: int) -> dict | None:
     try:
         response = await _request("POST", f"/api/v1/users/{telegram_id}/checkin/today/reply")

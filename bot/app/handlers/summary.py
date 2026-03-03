@@ -1,28 +1,15 @@
 from aiogram import Router
 from aiogram.filters import Command
-from aiogram.types import Message, User as TelegramUser
+from aiogram.types import BufferedInputFile, Message, User as TelegramUser
 
-from bot.app.services.backend_client import get_weekly_summary, upsert_telegram_user
+from bot.app.services.backend_client import (
+    get_weekly_summary,
+    get_weekly_summary_chart,
+    upsert_telegram_user,
+)
+from bot.app.services.weekly_summary_presenter import build_weekly_summary_message
 
 router = Router()
-
-
-def build_weekly_summary_message(summary: dict) -> str:
-    week_start = summary.get("week_start", "")
-    week_end = summary.get("week_end", "")
-    checkin_count = summary.get("checkin_count", 0)
-    active_habit_count = summary.get("active_habit_count", 0)
-    habit_completion_ratio = round(float(summary.get("habit_completion_ratio", 0.0)) * 100)
-    summary_text = summary.get("summary_text", "").strip()
-
-    return (
-        f"Итоги недели\n"
-        f"{week_start} - {week_end}\n\n"
-        f"Check-in: {checkin_count}\n"
-        f"Активные привычки: {active_habit_count}\n"
-        f"Прогресс: {habit_completion_ratio}%\n\n"
-        f"{summary_text}"
-    )
 
 
 async def send_weekly_summary(message: Message, user: TelegramUser) -> None:
@@ -36,7 +23,13 @@ async def send_weekly_summary(message: Message, user: TelegramUser) -> None:
         await message.answer("Не удалось собрать итоги недели прямо сейчас. Попробуй позже.")
         return
 
-    await message.answer(build_weekly_summary_message(summary))
+    chart_bytes = await get_weekly_summary_chart(user.id)
+    if chart_bytes:
+        await message.answer_photo(
+            BufferedInputFile(chart_bytes, filename="weekly-summary.png"),
+        )
+
+    await message.answer(build_weekly_summary_message(summary), parse_mode="HTML")
 
 
 @router.message(Command("summary"))
