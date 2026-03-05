@@ -7,6 +7,7 @@ from backend.app.api.routes.checkins import router as checkins_router
 from backend.app.api.routes.habit_logs import router as habit_logs_router
 from backend.app.api.routes.habits import router as habits_router
 from backend.app.api.routes.health import router as health_router
+from backend.app.api.routes.reminders import router as reminders_router
 from backend.app.api.routes.replies import router as replies_router
 from backend.app.api.routes.summary import router as summary_router
 from backend.app.api.routes.transcriptions import router as transcriptions_router
@@ -31,3 +32,4 @@ app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(summary_router, prefix="/api/v1")
 app.include_router(replies_router, prefix="/api/v1")
 app.include_router(transcriptions_router, prefix="/api/v1")
+app.include_router(reminders_router, prefix="/api/v1")
