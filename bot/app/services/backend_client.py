@@ -172,6 +172,46 @@ async def get_weekly_summary_chart(telegram_id: int) -> bytes | None:
     return response.content
 
 
+async def get_due_checkin_reminders() -> list[dict[str, Any]]:
+    try:
+        response = await _request("GET", "/api/v1/internal/reminders/checkin-due")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch due check-in reminders: %s", error)
+        return []
+
+    return response.json()
+
+
+async def get_due_weekly_summaries() -> list[dict[str, Any]]:
+    try:
+        response = await _request("GET", "/api/v1/internal/reminders/weekly-summary-due")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch due weekly summaries: %s", error)
+        return []
+
+    return response.json()
+
+
+async def mark_checkin_reminder_sent(telegram_id: int) -> bool:
+    try:
+        await _request("POST", f"/api/v1/internal/reminders/checkin-sent/{telegram_id}")
+    except httpx.HTTPError as error:
+        logger.warning("Could not mark check-in reminder as sent for user %s: %s", telegram_id, error)
+        return False
+
+    return True
+
+
+async def mark_weekly_summary_sent(telegram_id: int) -> bool:
+    try:
+        await _request("POST", f"/api/v1/internal/reminders/weekly-summary-sent/{telegram_id}")
+    except httpx.HTTPError as error:
+        logger.warning("Could not mark weekly summary as sent for user %s: %s", telegram_id, error)
+        return False
+
+    return True
+
+
 async def generate_today_supportive_reply(telegram_id: int) -> dict | None:
     try:
         response = await _request("POST", f"/api/v1/users/{telegram_id}/checkin/today/reply")

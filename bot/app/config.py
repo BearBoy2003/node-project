@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     backend_request_timeout: int = 10
     transcription_request_timeout: int = 35
     polling_timeout: int = 30
+    reminder_poll_interval: int = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",
