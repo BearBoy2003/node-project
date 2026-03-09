@@ -147,6 +147,39 @@ async def send_assistant_message(
     return response.json()
 
 
+async def get_assistant_profile(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/assistant/profile")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch assistant profile for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
+async def update_assistant_profile(
+    telegram_id: int,
+    *,
+    preferred_name: str | None = None,
+    age: int | None = None,
+    city: str | None = None,
+    occupation: str | None = None,
+) -> dict | None:
+    payload = {
+        "preferred_name": preferred_name,
+        "age": age,
+        "city": city,
+        "occupation": occupation,
+    }
+    try:
+        response = await _request("PUT", f"/api/v1/users/{telegram_id}/assistant/profile", json=payload)
+    except httpx.HTTPError as error:
+        logger.warning("Could not update assistant profile for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
 async def get_weekly_summary(telegram_id: int) -> dict | None:
     try:
         response = await _request("GET", f"/api/v1/users/{telegram_id}/summary/week")

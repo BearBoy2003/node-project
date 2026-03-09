@@ -18,13 +18,15 @@ from bot.app.keyboards.start_menu import (
 from bot.app.handlers.habits import start_today_habits_flow
 from bot.app.handlers.summary import send_weekly_summary
 from bot.app.services.backend_client import (
+    get_assistant_profile,
     get_user_habits,
     replace_user_habits,
     transcribe_voice_note,
+    update_assistant_profile,
     upsert_telegram_user,
 )
 from bot.app.services.chat_action import show_typing
-from bot.app.states.onboarding import OnboardingState
+from bot.app.states.onboarding import OnboardingState, ProfileOnboardingState
 from shared.constants import APP_NAME
 
 router = Router()
@@ -83,12 +85,59 @@ async def send_help_message(message: Message) -> None:
     await message.answer(
         "Что здесь можно делать:\n\n"
         "/start — открыть главное меню\n"
+        "/profile — заполнить данные о себе\n"
         "/setup — собрать список привычек\n"
         "/habits — отметить привычки за сегодня\n"
         "/checkin — пройти check-in за сегодня\n"
         "/summary — посмотреть короткие итоги недели\n"
         "/help — открыть эту справку"
     )
+
+
+def _profile_is_empty(profile: dict | None) -> bool:
+    if profile is None:
+        return True
+
+    return not any(
+        [
+            profile.get("preferred_name"),
+            profile.get("age"),
+            profile.get("city"),
+            profile.get("occupation"),
+        ]
+    )
+
+
+async def start_profile_onboarding(message: Message, state: FSMContext) -> None:
+    await state.set_state(ProfileOnboardingState.waiting_for_name)
+    await state.update_data(profile_onboarding={})
+    await message.answer(
+        f"Добро пожаловать в {APP_NAME}! 🌿\n\n"
+        "Давай быстро познакомимся, чтобы ответы были точнее и ощущались более личными :)\n\n"
+        "Как мне к тебе обращаться?"
+    )
+
+
+async def _finish_profile_onboarding(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    profile_data = dict(data.get("profile_onboarding", {}))
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    saved = await update_assistant_profile(
+        message.from_user.id,
+        preferred_name=profile_data.get("preferred_name"),
+        age=profile_data.get("age"),
+        city=profile_data.get("city"),
+        occupation=profile_data.get("occupation"),
+    )
+    if saved is None:
+        await message.answer("Не удалось сохранить данные профиля. Попробуй еще раз позже.")
+        return
+
+    await state.clear()
+    await send_start_menu(message)
 
 
 async def start_onboarding_flow(message: Message, state: FSMContext) -> None:
@@ -115,7 +164,39 @@ async def start_onboarding_flow(message: Message, state: FSMContext) -> None:
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    registration_ok = await upsert_telegram_user(message.from_user)
+    if not registration_ok:
+        await message.answer(
+            "Сейчас не получается связаться с сервером. Попробуй еще раз через минуту. ⚠️"
+        )
+        return
+
+    profile = await get_assistant_profile(message.from_user.id)
+    if _profile_is_empty(profile):
+        await start_profile_onboarding(message, state)
+        return
+
     await send_start_menu(message)
+
+
+@router.message(Command("profile"))
+async def cmd_profile(message: Message, state: FSMContext) -> None:
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    registration_ok = await upsert_telegram_user(message.from_user)
+    if not registration_ok:
+        await message.answer(
+            "Сейчас не получается связаться с сервером. Попробуй еще раз через минуту. ⚠️"
+        )
+        return
+
+    await start_profile_onboarding(message, state)
 
 
 @router.message(Command("setup"))
@@ -238,3 +319,63 @@ async def save_habits(callback: CallbackQuery, state: FSMContext) -> None:
             reply_markup=build_start_menu_keyboard(),
         )
     await callback.answer("Сохранено.")
+
+
+@router.message(ProfileOnboardingState.waiting_for_name, F.text)
+async def profile_name_step(message: Message, state: FSMContext) -> None:
+    value = " ".join((message.text or "").split()).strip()
+    if not value:
+        await message.answer("Имя не должно быть пустым. Попробуй еще раз.")
+        return
+
+    await state.update_data(profile_onboarding={"preferred_name": value})
+    await state.set_state(ProfileOnboardingState.waiting_for_age)
+    await message.answer("Сколько тебе лет? Если не хочешь отвечать, напиши «Пропустить».")
+
+
+@router.message(ProfileOnboardingState.waiting_for_age, F.text)
+async def profile_age_step(message: Message, state: FSMContext) -> None:
+    value = " ".join((message.text or "").split()).strip()
+    data = await state.get_data()
+    profile_data = dict(data.get("profile_onboarding", {}))
+
+    if value.casefold() != "пропустить":
+        if not value.isdigit():
+            await message.answer("Я жду возраст числом, например 22. Или напиши «Пропустить».")
+            return
+        age = int(value)
+        if not 1 <= age <= 120:
+            await message.answer("Возраст должен быть в диапазоне от 1 до 120.")
+            return
+        profile_data["age"] = age
+
+    await state.update_data(profile_onboarding=profile_data)
+    await state.set_state(ProfileOnboardingState.waiting_for_city)
+    await message.answer("В каком ты городе? Если не хочешь отвечать, напиши «Пропустить».")
+
+
+@router.message(ProfileOnboardingState.waiting_for_city, F.text)
+async def profile_city_step(message: Message, state: FSMContext) -> None:
+    value = " ".join((message.text or "").split()).strip()
+    data = await state.get_data()
+    profile_data = dict(data.get("profile_onboarding", {}))
+
+    if value.casefold() != "пропустить" and value:
+        profile_data["city"] = value
+
+    await state.update_data(profile_onboarding=profile_data)
+    await state.set_state(ProfileOnboardingState.waiting_for_occupation)
+    await message.answer("Чем ты сейчас занимаешься? Если не хочешь отвечать, напиши «Пропустить».")
+
+
+@router.message(ProfileOnboardingState.waiting_for_occupation, F.text)
+async def profile_occupation_step(message: Message, state: FSMContext) -> None:
+    value = " ".join((message.text or "").split()).strip()
+    data = await state.get_data()
+    profile_data = dict(data.get("profile_onboarding", {}))
+
+    if value.casefold() != "пропустить" and value:
+        profile_data["occupation"] = value
+
+    await state.update_data(profile_onboarding=profile_data)
+    await _finish_profile_onboarding(message, state)
