@@ -48,6 +48,7 @@ async def _save_onboarding_habit_title(
     state: FSMContext,
     *,
     raw_title: str,
+    editing_index: int | None = None,
 ) -> None:
     title = " ".join(raw_title.split()).strip()
     if not title:
@@ -56,19 +57,27 @@ async def _save_onboarding_habit_title(
 
     data = await state.get_data()
     items = list(data.get("onboarding_habits", []))
-    if title.casefold() in {item.casefold() for item in items}:
+    existing_titles = {
+        item.casefold()
+        for index, item in enumerate(items)
+        if index != editing_index
+    }
+    if title.casefold() in existing_titles:
         await message.answer("Такая привычка уже есть в списке.")
         return
-    if len(items) >= 10:
+    if editing_index is None and len(items) >= 10:
         await message.answer("Сейчас в списке уже 10 привычек.")
         return
 
-    items.append(title)
+    if editing_index is None:
+        items.append(title)
+    else:
+        items[editing_index] = title
     await state.set_state(OnboardingState.choosing_habits)
-    await state.update_data(onboarding_habits=items)
+    await state.update_data(onboarding_habits=items, editing_habit_index=None)
     await message.answer(
         onboarding_prompt(items),
-        reply_markup=build_habit_selection_keyboard(),
+        reply_markup=build_habit_selection_keyboard(items),
     )
 
 
@@ -157,7 +166,7 @@ async def start_onboarding_flow(message: Message, state: FSMContext) -> None:
     await state.update_data(onboarding_habits=existing_habits)
     await message.answer(
         onboarding_prompt(existing_habits),
-        reply_markup=build_habit_selection_keyboard(),
+        reply_markup=build_habit_selection_keyboard(existing_habits),
     )
 
 
@@ -254,6 +263,41 @@ async def add_custom_habit(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.message.answer("Напиши новую привычку одним сообщением.")
 
 
+@router.callback_query(OnboardingState.choosing_habits, F.data.startswith("habit:edit:"))
+async def edit_custom_habit(callback: CallbackQuery, state: FSMContext) -> None:
+    index = int(callback.data.split(":")[-1])
+    data = await state.get_data()
+    items = list(data.get("onboarding_habits", []))
+    if not 0 <= index < len(items):
+        await callback.answer("Не удалось найти привычку.", show_alert=True)
+        return
+
+    await state.set_state(OnboardingState.editing_custom_habit)
+    await state.update_data(editing_habit_index=index)
+    await callback.answer()
+    if callback.message is not None:
+        await callback.message.answer(f"Отправь новое название для привычки «{items[index]}».")
+
+
+@router.callback_query(OnboardingState.choosing_habits, F.data.startswith("habit:delete:"))
+async def delete_custom_habit(callback: CallbackQuery, state: FSMContext) -> None:
+    index = int(callback.data.split(":")[-1])
+    data = await state.get_data()
+    items = list(data.get("onboarding_habits", []))
+    if not 0 <= index < len(items):
+        await callback.answer("Не удалось найти привычку.", show_alert=True)
+        return
+
+    removed_title = items.pop(index)
+    await state.update_data(onboarding_habits=items)
+    await callback.answer(f"Удалил: {removed_title}")
+    if callback.message is not None:
+        await callback.message.edit_text(
+            onboarding_prompt(items),
+            reply_markup=build_habit_selection_keyboard(items),
+        )
+
+
 @router.message(OnboardingState.entering_custom_habit, F.text)
 async def onboarding_custom_habit_text(message: Message, state: FSMContext) -> None:
     await _save_onboarding_habit_title(message, state, raw_title=message.text or "")
@@ -289,6 +333,23 @@ async def onboarding_custom_habit_voice(message: Message, state: FSMContext, bot
 
     await message.answer(f"Я услышал это так: <i>{transcript_text}</i>")
     await _save_onboarding_habit_title(message, state, raw_title=transcript_text)
+
+
+@router.message(OnboardingState.editing_custom_habit, F.text)
+async def onboarding_edit_habit_text(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    editing_index = data.get("editing_habit_index")
+    if editing_index is None:
+        await state.set_state(OnboardingState.choosing_habits)
+        await message.answer("Не удалось определить привычку для редактирования.")
+        return
+
+    await _save_onboarding_habit_title(
+        message,
+        state,
+        raw_title=message.text or "",
+        editing_index=editing_index,
+    )
 
 
 @router.callback_query(OnboardingState.choosing_habits, F.data == "habit:save")
