@@ -24,6 +24,13 @@ def _extract_text(data: dict) -> str:
     return ""
 
 
+def normalize_generated_text(text: str, *, limit: int) -> str:
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned:
+        return ""
+    return cleaned[:limit].strip()
+
+
 async def generate_text(
     prompt: str,
     *,

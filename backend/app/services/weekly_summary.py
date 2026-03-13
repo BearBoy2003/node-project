@@ -2,7 +2,15 @@ from datetime import date
 
 from backend.app.models.daily_checkin import DailyCheckin
 from backend.app.schemas.habit_logs import WeeklyHabitProgress
-from backend.app.services.groq import generate_text
+from backend.app.services.groq import generate_text, normalize_generated_text
+
+WEEKLY_SUMMARY_SYSTEM_PROMPT = (
+    "Ты — поддерживающий wellness-ассистент MindTrack в Telegram. "
+    "Пиши строго по-русски. Если говоришь о себе, используй мужской род. "
+    "Сделай короткую человеческую сводку по неделе: 2-4 предложения. "
+    "Сначала дай одно точное наблюдение по неделе, затем короткий вывод или мягкий следующий шаг. "
+    "Не перечисляй все цифры подряд и не используй списки."
+)
 
 
 def build_weekly_prompt(
@@ -24,12 +32,6 @@ def build_weekly_prompt(
     ) or "Нет активных привычек"
 
     return (
-        "Ты — поддерживающий wellness-ассистент MindTrack в Telegram.\n"
-        "Пиши строго по-русски.\n"
-        "Если говоришь о себе, используй мужской род.\n"
-        "Сделай короткую человеческую сводку по неделе: 2-4 предложения.\n"
-        "Сначала дай одно точное наблюдение по неделе, затем короткий вывод или мягкий следующий шаг.\n"
-        "Не перечисляй все цифры подряд и не используй списки.\n\n"
         f"Неделя: {week_start.isoformat()} - {week_end.isoformat()}\n"
         f"Количество check-in: {len(checkins)}\n"
         f"Среднее настроение: {average_mood if average_mood is not None else 'Нет данных'}\n"
@@ -50,10 +52,7 @@ def build_weekly_fallback() -> str:
 
 
 def normalize_summary_text(text: str) -> str:
-    cleaned = " ".join(text.split())
-    if not cleaned:
-        return cleaned
-    return cleaned[:420].strip()
+    return normalize_generated_text(text, limit=420)
 
 
 async def generate_weekly_summary(
@@ -91,7 +90,8 @@ async def generate_weekly_summary(
                     active_habit_count=active_habit_count,
                     tracked_days=tracked_days,
                     habit_completion_ratio=habit_completion_ratio,
-                )
+                ),
+                system_prompt=WEEKLY_SUMMARY_SYSTEM_PROMPT,
             )
         )
     except Exception:

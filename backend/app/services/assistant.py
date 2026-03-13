@@ -9,7 +9,14 @@ from backend.app.models.daily_checkin import DailyCheckin
 from backend.app.models.habit import Habit
 from backend.app.models.user import User
 from backend.app.models.user_profile import UserProfile
-from backend.app.services.groq import generate_text
+from backend.app.services.groq import generate_text, normalize_generated_text
+
+ASSISTANT_SYSTEM_PROMPT = (
+    "Ты — MindTrack, спокойный wellness-ассистент в Telegram. "
+    "Пиши строго по-русски и используй мужской род, если говоришь о себе. "
+    "Отвечай тепло, кратко и по делу, без списков и без канцелярита. "
+    "Обычно это 3-4 предложения."
+)
 
 
 def _history_to_prompt(messages: Sequence[AssistantMessage]) -> str:
@@ -109,10 +116,6 @@ def _build_chat_prompt(
     week_checkins: Sequence[DailyCheckin],
 ) -> str:
     return (
-        "Ты — MindTrack, спокойный wellness-ассистент в Telegram.\n"
-        "Пиши строго по-русски и используй мужской род, если говоришь о себе.\n"
-        "Отвечай тепло, кратко и по делу, без списков и без канцелярита.\n"
-        "Обычно это 3-4 предложения.\n\n"
         f"Недавний диалог:\n{_history_to_prompt(history)}\n\n"
         f"{_profile_to_prompt(profile)}\n"
         f"Активные привычки пользователя: {_build_habit_context(habits)}\n"
@@ -120,13 +123,6 @@ def _build_chat_prompt(
         f"{_build_week_context(week_checkins)}\n\n"
         f"Сообщение пользователя: {message_text}"
     )
-
-
-def _normalize_reply(text: str, limit: int = 900) -> str:
-    cleaned = " ".join(text.split()).strip()
-    if not cleaned:
-        return cleaned
-    return cleaned[:limit].strip()
 
 
 def _fallback_chat_reply() -> str:
@@ -269,7 +265,7 @@ async def build_assistant_response(
 ) -> tuple[str, str]:
     history, profile, habits, today_checkin, week_checkins = await load_user_context(session, user)
     try:
-        reply = _normalize_reply(
+        reply = normalize_generated_text(
             await generate_text(
                 _build_chat_prompt(
                     message_text=text,
@@ -279,9 +275,11 @@ async def build_assistant_response(
                     today_checkin=today_checkin,
                     week_checkins=week_checkins,
                 ),
+                system_prompt=ASSISTANT_SYSTEM_PROMPT,
                 temperature=0.7,
                 max_tokens=300,
-            )
+            ),
+            limit=900,
         )
     except Exception:
         return _fallback_chat_reply(), "fallback"
