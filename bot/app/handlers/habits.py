@@ -4,6 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, User as TelegramUser
 
 from bot.app.keyboards.habits_today import build_today_habits_keyboard
+from bot.app.keyboards.start_menu import build_start_menu_keyboard
 from bot.app.services.backend_client import get_today_habits, get_user_habits, update_today_habits, upsert_telegram_user
 from bot.app.states.habits import TodayHabitsState
 
@@ -106,4 +107,8 @@ async def save_today_habits(callback: CallbackQuery, state: FSMContext) -> None:
         else:
             text = "Пока ни одна привычка не отмечена."
         await callback.message.edit_text(text)
+        await callback.message.answer(
+            "Теперь можно выбрать, что делать дальше.",
+            reply_markup=build_start_menu_keyboard(),
+        )
     await callback.answer("Сохранено.")
