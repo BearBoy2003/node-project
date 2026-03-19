@@ -298,7 +298,7 @@ async def delete_custom_habit(callback: CallbackQuery, state: FSMContext) -> Non
         )
 
 
-@router.message(OnboardingState.entering_custom_habit, F.text)
+@router.message(OnboardingState.entering_custom_habit, F.text, ~F.text.startswith("/"))
 async def onboarding_custom_habit_text(message: Message, state: FSMContext) -> None:
     await _save_onboarding_habit_title(message, state, raw_title=message.text or "")
 
@@ -335,7 +335,7 @@ async def onboarding_custom_habit_voice(message: Message, state: FSMContext, bot
     await _save_onboarding_habit_title(message, state, raw_title=transcript_text)
 
 
-@router.message(OnboardingState.editing_custom_habit, F.text)
+@router.message(OnboardingState.editing_custom_habit, F.text, ~F.text.startswith("/"))
 async def onboarding_edit_habit_text(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     editing_index = data.get("editing_habit_index")
@@ -382,7 +382,7 @@ async def save_habits(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer("Сохранено.")
 
 
-@router.message(ProfileOnboardingState.waiting_for_name, F.text)
+@router.message(ProfileOnboardingState.waiting_for_name, F.text, ~F.text.startswith("/"))
 async def profile_name_step(message: Message, state: FSMContext) -> None:
     value = " ".join((message.text or "").split()).strip()
     if not value:
@@ -394,7 +394,7 @@ async def profile_name_step(message: Message, state: FSMContext) -> None:
     await message.answer("Сколько тебе лет? Если не хочешь отвечать, напиши «Пропустить».")
 
 
-@router.message(ProfileOnboardingState.waiting_for_age, F.text)
+@router.message(ProfileOnboardingState.waiting_for_age, F.text, ~F.text.startswith("/"))
 async def profile_age_step(message: Message, state: FSMContext) -> None:
     value = " ".join((message.text or "").split()).strip()
     data = await state.get_data()
@@ -415,7 +415,7 @@ async def profile_age_step(message: Message, state: FSMContext) -> None:
     await message.answer("В каком ты городе? Если не хочешь отвечать, напиши «Пропустить».")
 
 
-@router.message(ProfileOnboardingState.waiting_for_city, F.text)
+@router.message(ProfileOnboardingState.waiting_for_city, F.text, ~F.text.startswith("/"))
 async def profile_city_step(message: Message, state: FSMContext) -> None:
     value = " ".join((message.text or "").split()).strip()
     data = await state.get_data()
@@ -429,7 +429,7 @@ async def profile_city_step(message: Message, state: FSMContext) -> None:
     await message.answer("Чем ты сейчас занимаешься? Если не хочешь отвечать, напиши «Пропустить».")
 
 
-@router.message(ProfileOnboardingState.waiting_for_occupation, F.text)
+@router.message(ProfileOnboardingState.waiting_for_occupation, F.text, ~F.text.startswith("/"))
 async def profile_occupation_step(message: Message, state: FSMContext) -> None:
     value = " ".join((message.text or "").split()).strip()
     data = await state.get_data()

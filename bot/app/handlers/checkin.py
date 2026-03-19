@@ -203,7 +203,7 @@ async def skip_note(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer("Сохранено.")
 
 
-@router.message(CheckinState.entering_note, F.text)
+@router.message(CheckinState.entering_note, F.text, ~F.text.startswith("/"))
 async def save_note(message: Message, state: FSMContext) -> None:
     if message.from_user is None:
         await message.answer("Не удалось определить пользователя.")
