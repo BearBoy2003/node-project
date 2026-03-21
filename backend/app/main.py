@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
+from backend.app.api.common import verify_backend_request
 from backend.app.api.routes.assistant import router as assistant_router
 from backend.app.api.routes.checkins import router as checkins_router
 from backend.app.api.routes.habit_logs import router as habit_logs_router
@@ -23,6 +24,15 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=f"{APP_NAME} Backend", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def backend_auth_middleware(request: Request, call_next):
+    if request.url.path != "/api/v1/health":
+        verify_backend_request(request)
+    return await call_next(request)
+
+
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(habits_router, prefix="/api/v1")

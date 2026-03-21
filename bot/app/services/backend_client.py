@@ -5,17 +5,22 @@ import httpx
 from aiogram.types import User as TelegramUser
 
 from bot.app.config import get_settings
+from shared.constants import BACKEND_AUTH_HEADER
 
 logger = logging.getLogger(__name__)
 
 
 async def _request(method: str, path: str, **kwargs) -> httpx.Response:
     settings = get_settings()
+    headers = dict(kwargs.pop("headers", {}) or {})
+    if settings.backend_api_secret:
+        headers[BACKEND_AUTH_HEADER] = settings.backend_api_secret
+
     async with httpx.AsyncClient(
         base_url=settings.backend_base_url,
         timeout=kwargs.pop("timeout", settings.backend_request_timeout),
     ) as client:
-        response = await client.request(method, path, **kwargs)
+        response = await client.request(method, path, headers=headers, **kwargs)
         response.raise_for_status()
         return response
 

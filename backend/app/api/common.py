@@ -1,11 +1,13 @@
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.config import get_settings
 from backend.app.models.user import User
+from shared.constants import BACKEND_AUTH_HEADER
 
 
 async def get_user_by_telegram_id(telegram_id: int, session: AsyncSession) -> User:
@@ -33,3 +35,16 @@ def current_user_week_range(user: User) -> tuple[date, date]:
     week_start = today - timedelta(days=today.weekday())
     week_end = week_start + timedelta(days=6)
     return week_start, week_end
+
+
+def verify_backend_request(request: Request) -> None:
+    settings = get_settings()
+    if not settings.backend_api_secret:
+        return
+
+    provided_secret = request.headers.get(BACKEND_AUTH_HEADER, "")
+    if provided_secret != settings.backend_api_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid backend request secret.",
+        )
