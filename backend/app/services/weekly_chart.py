@@ -71,104 +71,104 @@ def _apply_base_layout(fig: go.Figure, *, width: int, height: int, margin_left: 
     )
 
 
-def build_weekly_summary_chart(
-    *,
-    checkins: Sequence[DailyCheckin],
-    habits: Sequence[WeeklyHabitProgress],
-) -> bytes:
-    if checkins:
-        mood_by_day: dict[int, int] = {checkin.checkin_date.weekday(): checkin.mood_score for checkin in checkins}
-        energy_by_day: dict[int, int] = {
-            checkin.checkin_date.weekday(): checkin.energy_score for checkin in checkins
-        }
-        mood_values = [mood_by_day.get(index) for index in range(7)]
-        energy_values = [energy_by_day.get(index) for index in range(7)]
-        mood_text_positions = [
-            "bottom center" if value is not None and value >= 5 else "top center"
-            for value in mood_values
-        ]
-        energy_text_positions = [
-            "top center" if value is not None and value <= 1 else "bottom center"
-            for value in energy_values
-        ]
-        x_positions = list(range(7))
-        mood_x: list[float] = []
-        energy_x: list[float] = []
-        for index in range(7):
-            has_mood = mood_values[index] is not None
-            has_energy = energy_values[index] is not None
-            if has_mood and has_energy:
-                mood_x.append(index - 0.08)
-                energy_x.append(index + 0.08)
-            else:
-                mood_x.append(float(index))
-                energy_x.append(float(index))
+def build_weekly_state_chart(*, checkins: Sequence[DailyCheckin]) -> bytes:
+    if not checkins:
+        return b""
 
-        fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                x=mood_x,
-                y=mood_values,
-                mode="lines+markers+text",
-                line={"color": MOOD, "width": 4, "shape": "spline", "smoothing": 0.7},
-                marker={"size": 9, "color": PANEL_BG, "line": {"width": 3, "color": MOOD}},
-                fill="tozeroy",
-                fillcolor=MOOD_FILL,
-                text=[str(value) if value is not None else "" for value in mood_values],
-                textposition=mood_text_positions,
-                textfont={"size": 11, "color": MOOD},
-                customdata=DAY_LABELS,
-                hovertemplate="%{customdata}<br>Настроение: %{y}<extra></extra>",
-                name="Настроение",
-                connectgaps=False,
-            )
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=energy_x,
-                y=energy_values,
-                mode="lines+markers+text",
-                line={"color": ENERGY, "width": 4, "shape": "spline", "smoothing": 0.7},
-                marker={"size": 9, "color": PANEL_BG, "line": {"width": 3, "color": ENERGY}},
-                fill="tozeroy",
-                fillcolor=ENERGY_FILL,
-                text=[str(value) if value is not None else "" for value in energy_values],
-                textposition=energy_text_positions,
-                textfont={"size": 11, "color": ENERGY},
-                customdata=DAY_LABELS,
-                hovertemplate="%{customdata}<br>Энергия: %{y}<extra></extra>",
-                name="Энергия",
-                connectgaps=False,
-            )
-        )
-        fig.update_xaxes(
-            range=[-0.2, 6.2],
-            tickmode="array",
-            tickvals=x_positions,
-            ticktext=DAY_LABELS,
-            showgrid=False,
-            zeroline=False,
-            showline=False,
-            tickfont={"size": 13, "color": MUTED},
-            title_text="Дни недели",
-            title_font={"size": 12, "color": MUTED},
-        )
-        fig.update_yaxes(
-            range=[0.7, 5.45],
-            tickmode="array",
-            tickvals=[1, 2, 3, 4, 5],
-            showline=False,
-            zeroline=False,
-            gridcolor=GRID,
-            griddash="dot",
-            gridwidth=1,
-            tickfont={"size": 12, "color": MUTED},
-            title_text="Оценка",
-            title_font={"size": 12, "color": MUTED},
-        )
-        _apply_base_layout(fig, width=960, height=320)
-        return fig.to_image(format="png", scale=2)
+    mood_by_day: dict[int, int] = {checkin.checkin_date.weekday(): checkin.mood_score for checkin in checkins}
+    energy_by_day: dict[int, int] = {
+        checkin.checkin_date.weekday(): checkin.energy_score for checkin in checkins
+    }
+    mood_values = [mood_by_day.get(index) for index in range(7)]
+    energy_values = [energy_by_day.get(index) for index in range(7)]
+    mood_text_positions = [
+        "bottom center" if value is not None and value >= 5 else "top center"
+        for value in mood_values
+    ]
+    energy_text_positions = [
+        "top center" if value is not None and value <= 1 else "bottom center"
+        for value in energy_values
+    ]
+    x_positions = list(range(7))
+    mood_x: list[float] = []
+    energy_x: list[float] = []
+    for index in range(7):
+        has_mood = mood_values[index] is not None
+        has_energy = energy_values[index] is not None
+        if has_mood and has_energy:
+            mood_x.append(index - 0.08)
+            energy_x.append(index + 0.08)
+        else:
+            mood_x.append(float(index))
+            energy_x.append(float(index))
 
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=mood_x,
+            y=mood_values,
+            mode="lines+markers+text",
+            line={"color": MOOD, "width": 4, "shape": "spline", "smoothing": 0.7},
+            marker={"size": 9, "color": PANEL_BG, "line": {"width": 3, "color": MOOD}},
+            fill="tozeroy",
+            fillcolor=MOOD_FILL,
+            text=[str(value) if value is not None else "" for value in mood_values],
+            textposition=mood_text_positions,
+            textfont={"size": 11, "color": MOOD},
+            customdata=DAY_LABELS,
+            hovertemplate="%{customdata}<br>Настроение: %{y}<extra></extra>",
+            name="Настроение",
+            connectgaps=False,
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=energy_x,
+            y=energy_values,
+            mode="lines+markers+text",
+            line={"color": ENERGY, "width": 4, "shape": "spline", "smoothing": 0.7},
+            marker={"size": 9, "color": PANEL_BG, "line": {"width": 3, "color": ENERGY}},
+            fill="tozeroy",
+            fillcolor=ENERGY_FILL,
+            text=[str(value) if value is not None else "" for value in energy_values],
+            textposition=energy_text_positions,
+            textfont={"size": 11, "color": ENERGY},
+            customdata=DAY_LABELS,
+            hovertemplate="%{customdata}<br>Энергия: %{y}<extra></extra>",
+            name="Энергия",
+            connectgaps=False,
+        )
+    )
+    fig.update_xaxes(
+        range=[-0.2, 6.2],
+        tickmode="array",
+        tickvals=x_positions,
+        ticktext=DAY_LABELS,
+        showgrid=False,
+        zeroline=False,
+        showline=False,
+        tickfont={"size": 13, "color": MUTED},
+        title_text="Дни недели",
+        title_font={"size": 12, "color": MUTED},
+    )
+    fig.update_yaxes(
+        range=[0.7, 5.45],
+        tickmode="array",
+        tickvals=[1, 2, 3, 4, 5],
+        showline=False,
+        zeroline=False,
+        gridcolor=GRID,
+        griddash="dot",
+        gridwidth=1,
+        tickfont={"size": 12, "color": MUTED},
+        title_text="Оценка",
+        title_font={"size": 12, "color": MUTED},
+    )
+    _apply_base_layout(fig, width=960, height=320)
+    return fig.to_image(format="png", scale=2)
+
+
+def build_weekly_habits_chart(*, habits: Sequence[WeeklyHabitProgress]) -> bytes:
     labels, full_labels, ratios, progress_labels = _build_habit_series(habits)
     if not labels:
         return b""
@@ -222,3 +222,14 @@ def build_weekly_summary_chart(
     )
     _apply_base_layout(fig, width=960, height=120 + len(labels) * 58, margin_left=170)
     return fig.to_image(format="png", scale=2)
+
+
+def build_weekly_summary_chart(
+    *,
+    checkins: Sequence[DailyCheckin],
+    habits: Sequence[WeeklyHabitProgress],
+) -> bytes:
+    state_chart = build_weekly_state_chart(checkins=checkins)
+    if state_chart:
+        return state_chart
+    return build_weekly_habits_chart(habits=habits)

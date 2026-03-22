@@ -10,7 +10,11 @@ from backend.app.db import get_db_session
 from backend.app.models.daily_checkin import DailyCheckin
 from backend.app.models.habit import Habit
 from backend.app.schemas.habit_logs import WeeklyHabitProgress, WeeklySummaryResponse
-from backend.app.services.weekly_chart import build_weekly_summary_chart
+from backend.app.services.weekly_chart import (
+    build_weekly_habits_chart,
+    build_weekly_state_chart,
+    build_weekly_summary_chart,
+)
 from backend.app.services.weekly_summary import generate_weekly_summary
 
 router = APIRouter(tags=["summary"])
@@ -20,11 +24,10 @@ def _has_habit_log_for_date(habit: Habit, target_date) -> bool:
     return any(log.log_date == target_date for log in habit.logs)
 
 
-@router.get("/users/{telegram_id}/summary/week", response_model=WeeklySummaryResponse)
-async def get_weekly_summary(
+async def _collect_weekly_summary_data(
     telegram_id: int,
-    session: AsyncSession = Depends(get_db_session),
-) -> WeeklySummaryResponse:
+    session: AsyncSession,
+) -> tuple[dict, list[DailyCheckin], list[WeeklyHabitProgress]]:
     user = await get_user_by_telegram_id(telegram_id, session)
     week_start, week_end = current_user_week_range(user)
     today = current_user_date(user)
@@ -115,19 +118,44 @@ async def get_weekly_summary(
         habit_completion_ratio=habit_completion_ratio,
     )
 
+    return (
+        {
+            "week_start": week_start,
+            "week_end": week_end,
+            "tracked_days": tracked_days,
+            "checkin_count": len(checkins),
+            "average_mood": average_mood,
+            "average_energy": average_energy,
+            "active_habit_count": len(habits),
+            "completed_habit_days": completed_habit_days,
+            "habit_completion_ratio": habit_completion_ratio,
+            "summary_text": summary_text,
+            "summary_source": summary_source,
+        },
+        checkins,
+        habit_items,
+    )
+
+
+@router.get("/users/{telegram_id}/summary/week", response_model=WeeklySummaryResponse)
+async def get_weekly_summary(
+    telegram_id: int,
+    session: AsyncSession = Depends(get_db_session),
+) -> WeeklySummaryResponse:
+    summary_data, _, habit_items = await _collect_weekly_summary_data(telegram_id, session)
     return WeeklySummaryResponse(
-        week_start=week_start,
-        week_end=week_end,
-        tracked_days=tracked_days,
-        checkin_count=len(checkins),
-        average_mood=average_mood,
-        average_energy=average_energy,
-        active_habit_count=len(habits),
-        completed_habit_days=completed_habit_days,
-        habit_completion_ratio=habit_completion_ratio,
+        week_start=summary_data["week_start"],
+        week_end=summary_data["week_end"],
+        tracked_days=summary_data["tracked_days"],
+        checkin_count=summary_data["checkin_count"],
+        average_mood=summary_data["average_mood"],
+        average_energy=summary_data["average_energy"],
+        active_habit_count=summary_data["active_habit_count"],
+        completed_habit_days=summary_data["completed_habit_days"],
+        habit_completion_ratio=summary_data["habit_completion_ratio"],
         habits=habit_items,
-        summary_text=summary_text,
-        summary_source=summary_source,
+        summary_text=summary_data["summary_text"],
+        summary_source=summary_data["summary_source"],
     )
 
 
@@ -136,48 +164,33 @@ async def get_weekly_summary_chart(
     telegram_id: int,
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    user = await get_user_by_telegram_id(telegram_id, session)
-    week_start, week_end = current_user_week_range(user)
-
-    checkin_result = await session.execute(
-        select(DailyCheckin).where(
-            DailyCheckin.user_id == user.id,
-            DailyCheckin.checkin_date >= week_start,
-            DailyCheckin.checkin_date <= week_end,
-        ).order_by(DailyCheckin.checkin_date)
-    )
-    checkins = checkin_result.scalars().all()
-
-    habit_result = await session.execute(
-        select(Habit)
-        .where(Habit.user_id == user.id, Habit.is_active.is_(True))
-        .options(selectinload(Habit.logs))
-        .order_by(Habit.title)
-    )
-    habits = habit_result.scalars().all()
-
-    habit_items: list[WeeklyHabitProgress] = []
-    for habit in habits:
-        completed_days = sum(
-            1
-            for log in habit.logs
-            if week_start <= log.log_date <= week_end and log.done
-        )
-        tracked_days = min((week_end - max(week_start, habit.created_at.date())).days + 1, 7)
-        tracked_days = max(tracked_days, 0)
-        completion_ratio = round(completed_days / tracked_days, 2) if tracked_days > 0 else 0.0
-        habit_items.append(
-            WeeklyHabitProgress(
-                id=habit.id,
-                title=habit.title,
-                completed_days=completed_days,
-                tracked_days=tracked_days,
-                completion_ratio=completion_ratio,
-            )
-        )
-
+    _, checkins, habit_items = await _collect_weekly_summary_data(telegram_id, session)
     chart_bytes = build_weekly_summary_chart(checkins=checkins, habits=habit_items)
     if not chart_bytes:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No weekly chart available.")
 
+    return Response(content=chart_bytes, media_type="image/png")
+
+
+@router.get("/users/{telegram_id}/summary/week/chart/state")
+async def get_weekly_state_chart(
+    telegram_id: int,
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    _, checkins, _ = await _collect_weekly_summary_data(telegram_id, session)
+    chart_bytes = build_weekly_state_chart(checkins=checkins)
+    if not chart_bytes:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No weekly state chart available.")
+    return Response(content=chart_bytes, media_type="image/png")
+
+
+@router.get("/users/{telegram_id}/summary/week/chart/habits")
+async def get_weekly_habits_chart(
+    telegram_id: int,
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    _, _, habit_items = await _collect_weekly_summary_data(telegram_id, session)
+    chart_bytes = build_weekly_habits_chart(habits=habit_items)
+    if not chart_bytes:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No weekly habits chart available.")
     return Response(content=chart_bytes, media_type="image/png")

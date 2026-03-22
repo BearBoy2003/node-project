@@ -4,7 +4,8 @@ from aiogram.types import BufferedInputFile, Message, User as TelegramUser
 
 from bot.app.services.backend_client import (
     get_weekly_summary,
-    get_weekly_summary_chart,
+    get_weekly_habits_chart,
+    get_weekly_state_chart,
     upsert_telegram_user,
 )
 from bot.app.services.weekly_summary_presenter import build_weekly_summary_message
@@ -23,10 +24,15 @@ async def send_weekly_summary(message: Message, user: TelegramUser) -> None:
         await message.answer("Не удалось собрать итоги недели прямо сейчас. Попробуй позже.")
         return
 
-    chart_bytes = await get_weekly_summary_chart(user.id)
-    if chart_bytes:
+    state_chart_bytes = await get_weekly_state_chart(user.id)
+    habits_chart_bytes = await get_weekly_habits_chart(user.id)
+    if state_chart_bytes:
         await message.answer_photo(
-            BufferedInputFile(chart_bytes, filename="weekly-summary.png"),
+            BufferedInputFile(state_chart_bytes, filename="weekly-state.png"),
+        )
+    if habits_chart_bytes:
+        await message.answer_photo(
+            BufferedInputFile(habits_chart_bytes, filename="weekly-habits.png"),
         )
 
     await message.answer(build_weekly_summary_message(summary), parse_mode="HTML")

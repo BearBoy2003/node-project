@@ -8,8 +8,9 @@ from bot.app.config import get_settings
 from bot.app.services.backend_client import (
     get_due_checkin_reminders,
     get_due_weekly_summaries,
+    get_weekly_habits_chart,
+    get_weekly_state_chart,
     get_weekly_summary,
-    get_weekly_summary_chart,
     mark_checkin_reminder_sent,
     mark_weekly_summary_sent,
 )
@@ -53,12 +54,18 @@ async def run_checkin_reminder_loop(bot: Bot) -> None:
                 if summary is None:
                     continue
 
-                chart_bytes = await get_weekly_summary_chart(telegram_id)
+                state_chart_bytes = await get_weekly_state_chart(telegram_id)
+                habits_chart_bytes = await get_weekly_habits_chart(telegram_id)
                 try:
-                    if chart_bytes:
+                    if state_chart_bytes:
                         await bot.send_photo(
                             telegram_id,
-                            BufferedInputFile(chart_bytes, filename="weekly_summary.png"),
+                            BufferedInputFile(state_chart_bytes, filename="weekly_state.png"),
+                        )
+                    if habits_chart_bytes:
+                        await bot.send_photo(
+                            telegram_id,
+                            BufferedInputFile(habits_chart_bytes, filename="weekly_habits.png"),
                         )
                     await bot.send_message(
                         telegram_id,

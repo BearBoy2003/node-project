@@ -210,6 +210,36 @@ async def get_weekly_summary_chart(telegram_id: int) -> bytes | None:
     return response.content
 
 
+async def get_weekly_state_chart(telegram_id: int) -> bytes | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/summary/week/chart/state")
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return None
+        logger.warning("Could not fetch weekly state chart for user %s: %s", telegram_id, error)
+        return None
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch weekly state chart for user %s: %s", telegram_id, error)
+        return None
+
+    return response.content
+
+
+async def get_weekly_habits_chart(telegram_id: int) -> bytes | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/summary/week/chart/habits")
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            return None
+        logger.warning("Could not fetch weekly habits chart for user %s: %s", telegram_id, error)
+        return None
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch weekly habits chart for user %s: %s", telegram_id, error)
+        return None
+
+    return response.content
+
+
 async def get_due_checkin_reminders() -> list[dict[str, Any]]:
     try:
         response = await _request("GET", "/api/v1/internal/reminders/checkin-due")
