@@ -240,6 +240,41 @@ async def get_weekly_habits_chart(telegram_id: int) -> bytes | None:
     return response.content
 
 
+async def get_reminder_settings(telegram_id: int) -> dict | None:
+    try:
+        response = await _request("GET", f"/api/v1/users/{telegram_id}/reminders")
+    except httpx.HTTPError as error:
+        logger.warning("Could not fetch reminder settings for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
+async def update_reminder_settings(
+    telegram_id: int,
+    *,
+    reminders_enabled: bool | None = None,
+    checkin_reminder_hour: int | None = None,
+    weekly_summary_enabled: bool | None = None,
+    weekly_summary_hour: int | None = None,
+    weekly_summary_weekday: int | None = None,
+) -> dict | None:
+    payload = {
+        "reminders_enabled": reminders_enabled,
+        "checkin_reminder_hour": checkin_reminder_hour,
+        "weekly_summary_enabled": weekly_summary_enabled,
+        "weekly_summary_hour": weekly_summary_hour,
+        "weekly_summary_weekday": weekly_summary_weekday,
+    }
+    try:
+        response = await _request("PUT", f"/api/v1/users/{telegram_id}/reminders", json=payload)
+    except httpx.HTTPError as error:
+        logger.warning("Could not update reminder settings for user %s: %s", telegram_id, error)
+        return None
+
+    return response.json()
+
+
 async def get_due_checkin_reminders() -> list[dict[str, Any]]:
     try:
         response = await _request("GET", "/api/v1/internal/reminders/checkin-due")

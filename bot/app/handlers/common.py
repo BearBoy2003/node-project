@@ -11,11 +11,13 @@ from bot.app.keyboards.start_menu import (
     STARTMENU_CHECKIN_TEXT,
     STARTMENU_HABITS_TEXT,
     STARTMENU_HELP_TEXT,
+    STARTMENU_REMINDERS_TEXT,
     STARTMENU_SUMMARY_TEXT,
     STARTMENU_SETUP_TEXT,
     build_start_menu_keyboard,
 )
 from bot.app.handlers.habits import start_today_habits_flow
+from bot.app.handlers.reminders import send_reminders_settings
 from bot.app.handlers.summary import send_weekly_summary
 from bot.app.services.backend_client import (
     get_assistant_profile,
@@ -84,7 +86,7 @@ async def _save_onboarding_habit_title(
 async def send_start_menu(message: Message) -> None:
     await message.answer(
         f"Добро пожаловать в {APP_NAME}! 🌿\n\n"
-        "Я помогу отслеживать привычки, самочувствие и итоги недели.\n\n"
+        "Я помогу замечать свое состояние, вести привычки и видеть, как проходит неделя.\n\n"
         "Выбери действие в меню ниже.",
         reply_markup=build_start_menu_keyboard(),
     )
@@ -99,6 +101,7 @@ async def send_help_message(message: Message) -> None:
         "/habits — отметить привычки за сегодня\n"
         "/checkin — пройти check-in за сегодня\n"
         "/summary — посмотреть короткие итоги недели\n"
+        "/reminders — настроить check-in и weekly summary уведомления\n"
         "/help — открыть эту справку"
     )
 
@@ -248,6 +251,15 @@ async def start_menu_summary_button(message: Message) -> None:
         return
 
     await send_weekly_summary(message, message.from_user)
+
+
+@router.message(F.text == STARTMENU_REMINDERS_TEXT)
+async def start_menu_reminders_button(message: Message) -> None:
+    if message.from_user is None:
+        await message.answer("Не удалось определить пользователя.")
+        return
+
+    await send_reminders_settings(message, message.from_user)
 
 
 @router.message(F.text == STARTMENU_HELP_TEXT)

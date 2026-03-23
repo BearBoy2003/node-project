@@ -12,6 +12,7 @@ from bot.app.handlers.assistant import router as assistant_router
 from bot.app.handlers.checkin import router as checkin_router
 from bot.app.handlers.common import router as common_router
 from bot.app.handlers.habits import router as habits_router
+from bot.app.handlers.reminders import router as reminders_router
 from bot.app.handlers.summary import router as summary_router
 from bot.app.services.reminder_loop import run_checkin_reminder_loop
 
@@ -32,6 +33,7 @@ async def main() -> None:
     dispatcher.include_router(checkin_router)
     dispatcher.include_router(habits_router)
     dispatcher.include_router(summary_router)
+    dispatcher.include_router(reminders_router)
     dispatcher.include_router(assistant_router)
     reminder_task = asyncio.create_task(run_checkin_reminder_loop(bot))
     try:
