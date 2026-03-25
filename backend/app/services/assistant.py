@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,9 @@ ASSISTANT_SYSTEM_PROMPT = (
     "Отвечай тепло, кратко и по делу, без списков и без канцелярита. "
     "Обычно это 3-4 предложения. "
     "Избегай однотипных вводных фраз вроде 'Я тебя понял', 'Понял тебя', 'Если хочешь'. "
-    "Отвечай по теме последнего сообщения, а не повторяй весь контекст без необходимости."
+    "Отвечай по теме последнего сообщения, а не повторяй весь контекст без необходимости. "
+    "Не обещай несуществующие функции продукта. У тебя нет персональных будильников и настраиваемых напоминаний по конкретным привычкам или времени. "
+    "Раздел напоминаний можно упоминать только если пользователь сам спрашивает про напоминания, забывчивость, расписание или регулярные сигналы."
 )
 
 
@@ -141,6 +144,35 @@ def _response_style_hint(message_text: str) -> str:
         return "Стиль ответа: перечисли только реальные возможности продукта и не выдумывай функции."
 
     return "Стиль ответа: ответь естественно, предметно и без шаблонного вступления."
+
+
+def _wants_reminder_help(message_text: str) -> bool:
+    lowered = " ".join(message_text.lower().split())
+    reminder_keywords = (
+        "напомин",
+        "забыва",
+        "забываю",
+        "расписан",
+        "по времени",
+        "регулярно",
+        "будиль",
+        "сигнал",
+    )
+    return any(keyword in lowered for keyword in reminder_keywords)
+
+
+def _remove_unsolicited_reminder_sentences(reply: str, message_text: str) -> str:
+    if _wants_reminder_help(message_text):
+        return reply
+
+    sentences = re.split(r"(?<=[.!?])\s+", reply)
+    filtered = [
+        sentence
+        for sentence in sentences
+        if "напомин" not in sentence.lower() and "будиль" not in sentence.lower()
+    ]
+    cleaned = " ".join(part.strip() for part in filtered if part.strip())
+    return cleaned or reply
 
 
 def _fallback_chat_reply() -> str:
@@ -305,4 +337,5 @@ async def build_assistant_response(
     if not reply:
         return _fallback_chat_reply(), "fallback"
 
+    reply = _remove_unsolicited_reminder_sentences(reply, text)
     return reply, "llm"
